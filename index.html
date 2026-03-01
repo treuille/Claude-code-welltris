@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Welltris</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { height: 100%; overflow: hidden; }
+body {
+  background: #0a0a1a;
+  color: #e0e0e0;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+#game-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-width: 480px;
+  height: 100%;
+}
+
+#top-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  padding: 6px 12px;
+  background: #12122a;
+  border-bottom: 1px solid #2a2a4a;
+}
+#top-bar .score-display { font-size: 16px; font-weight: bold; color: #7df; }
+#top-bar .level-display { font-size: 14px; color: #aaa; }
+
+#settings-btn {
+  background: none; border: 1px solid #444; color: #aaa;
+  font-size: 20px; padding: 2px 8px; border-radius: 4px; cursor: pointer;
+}
+#settings-btn:hover { border-color: #7df; color: #7df; }
+
+#canvas-wrap {
+  flex: 1; display: flex; align-items: center; justify-content: center;
+  width: 100%; min-height: 0; padding: 4px;
+}
+canvas { display: block; max-width: 100%; max-height: 100%; }
+
+#controls {
+  display: flex; gap: 10px; padding: 10px 12px 14px; width: 100%;
+  justify-content: center; background: #12122a; border-top: 1px solid #2a2a4a;
+}
+.ctrl-btn {
+  flex: 1; max-width: 100px; height: 56px; border: none; border-radius: 10px;
+  font-size: 22px; font-weight: bold; cursor: pointer; color: #fff;
+  background: #2a2a5a; -webkit-tap-highlight-color: transparent;
+}
+.ctrl-btn:active { background: #4a4a8a; }
+#btn-left, #btn-right { background: #2a3a5a; }
+#btn-rotate { background: #3a2a5a; }
+#btn-drop { background: #5a2a3a; }
+
+/* Settings modal */
+#settings-overlay {
+  display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7);
+  z-index: 100; justify-content: center; align-items: center;
+}
+#settings-overlay.open { display: flex; }
+#settings-panel {
+  background: #1a1a2e; border: 1px solid #3a3a5a; border-radius: 12px;
+  padding: 24px; width: 300px; max-width: 90vw;
+}
+#settings-panel h2 { margin-bottom: 16px; color: #7df; font-size: 18px; }
+.setting-row {
+  display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;
+}
+.setting-row label { font-size: 14px; }
+.setting-row input[type=range] { width: 120px; }
+.setting-row .val { width: 28px; text-align: right; font-size: 14px; color: #7df; }
+#settings-panel button {
+  width: 100%; padding: 10px; margin-top: 8px; border: none; border-radius: 8px;
+  font-size: 15px; cursor: pointer; color: #fff;
+}
+#apply-settings { background: #2a6a4a; }
+#apply-settings:hover { background: #3a8a6a; }
+#cancel-settings { background: #4a2a2a; margin-top: 8px; }
+#cancel-settings:hover { background: #6a3a3a; }
+
+/* Game over overlay */
+#gameover-overlay {
+  display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75);
+  z-index: 90; justify-content: center; align-items: center;
+}
+#gameover-overlay.open { display: flex; }
+#gameover-box {
+  background: #1a1a2e; border: 2px solid #f55; border-radius: 12px;
+  padding: 32px; text-align: center;
+}
+#gameover-box h2 { color: #f77; font-size: 24px; margin-bottom: 8px; }
+#gameover-box .final-score { font-size: 20px; color: #7df; margin-bottom: 16px; }
+#restart-btn {
+  padding: 10px 32px; border: none; border-radius: 8px;
+  background: #2a6a4a; color: #fff; font-size: 16px; cursor: pointer;
+}
+#restart-btn:hover { background: #3a8a6a; }
+</style>
+</head>
+<body>
+
+<div id="game-container">
+  <div id="top-bar">
+    <div>
+      <span class="score-display">Score: <span id="score">0</span></span>
+      <span class="level-display" style="margin-left:12px">Lvl <span id="level">1</span></span>
+    </div>
+    <span class="level-display">Lines: <span id="lines">0</span></span>
+    <button id="settings-btn">&#9881;</button>
+  </div>
+  <div id="canvas-wrap">
+    <canvas id="well-canvas" width="480" height="480"></canvas>
+  </div>
+  <div id="controls">
+    <button class="ctrl-btn" id="btn-left">&#9664;</button>
+    <button class="ctrl-btn" id="btn-rotate">&#8635;</button>
+    <button class="ctrl-btn" id="btn-drop">&#9660;</button>
+    <button class="ctrl-btn" id="btn-right">&#9654;</button>
+  </div>
+</div>
+
+<div id="settings-overlay">
+  <div id="settings-panel">
+    <h2>Settings</h2>
+    <div class="setting-row">
+      <label>Floor Size</label>
+      <input type="range" id="set-floor" min="6" max="12" value="8">
+      <span class="val" id="val-floor">8</span>
+    </div>
+    <div class="setting-row">
+      <label>Wall Height</label>
+      <input type="range" id="set-wall" min="6" max="16" value="10">
+      <span class="val" id="val-wall">10</span>
+    </div>
+    <button id="apply-settings">Apply &amp; Restart</button>
+    <button id="cancel-settings">Cancel</button>
+  </div>
+</div>
+
+<div id="gameover-overlay">
+  <div id="gameover-box">
+    <h2>Game Over</h2>
+    <div class="final-score">Score: <span id="final-score">0</span></div>
+    <button id="restart-btn">Play Again</button>
+  </div>
+</div>
+
+<script>
+(function() {
+"use strict";
+
+// ======================== CONFIG ========================
+var CFG = { floorSize: 8, wallHeight: 10, freezeTurns: 3 };
+
+// ======================== TETROMINOES ========================
+var SHAPES = [
+  { cells: [[0,0],[1,0],[0,1],[1,1]], color: "#f7d046" },   // O
+  { cells: [[0,0],[1,0],[2,0],[3,0]], color: "#42c6f5" },   // I
+  { cells: [[0,0],[1,0],[2,0],[2,1]], color: "#f5a623" },   // L
+  { cells: [[0,0],[1,0],[2,0],[0,1]], color: "#4a7df5" },   // J
+  { cells: [[0,0],[1,0],[1,1],[2,1]], color: "#5dc45d" },   // S
+  { cells: [[1,0],[2,0],[0,1],[1,1]], color: "#e04040" },   // Z
+  { cells: [[0,0],[1,0],[2,0],[1,1]], color: "#b040d0" },   // T
+];
+
+// ======================== STATE ========================
+var grid;          // floor: grid[y][x] = color|null, size floorSize x floorSize
+var wallGrid;      // wallGrid[w][r][c] = color|null, w=0..3, r=0..wallHeight-1, c=0..floorSize-1
+var wallFreeze;    // wallFreeze[w] = turns remaining frozen (0 = open)
+var piece;         // { wall, cells:[{c,r},...], color, shape:[[c,r],...] }
+var score, lines, level, gameOver, paused;
+var dropTimer, lastTime;
+var animFrameId;
+
+var canvas = document.getElementById("well-canvas");
+var ctx = canvas.getContext("2d");
+
+// ======================== WALL->FLOOR MAPPING ========================
+// Each wall has a "slide direction" onto the floor.
+// wallCol (wc) maps to a floor axis position; the cell slides perpendicular.
+//
+// Wall 0 (top):    wc -> floor x=wc,      slides y from 0 toward floorSize-1
+// Wall 1 (right):  wc -> floor y=wc,      slides x from floorSize-1 toward 0
+// Wall 2 (bottom): wc -> floor x=(S-1-wc), slides y from floorSize-1 toward 0
+// Wall 3 (left):   wc -> floor y=(S-1-wc), slides x from 0 toward floorSize-1
+
+function wallColToFloorFixed(wall, wc) {
+  // Returns the "fixed" floor coordinate (the axis parallel to the wall)
+  var S = CFG.floorSize;
+  switch (wall) {
+    case 0: return { axis: "x", val: wc };
+    case 1: return { axis: "y", val: wc };
+    case 2: return { axis: "x", val: S - 1 - wc };
+    case 3: return { axis: "y", val: S - 1 - wc };
+  }
+}
+
+function slidePos(wall, wc) {
+  // Find the floor position where a block from this wall/column would land.
+  // Returns {fx, fy} or null if the column is full.
+  var S = CFG.floorSize;
+  var info = wallColToFloorFixed(wall, wc);
+
+  if (wall === 0) {
+    // slide y: 0 -> S-1
+    var fx = info.val;
+    for (var fy = 0; fy < S; fy++) {
+      if (grid[fy][fx] !== null) return fy > 0 ? { fx: fx, fy: fy - 1 } : null;
+    }
+    return { fx: fx, fy: S - 1 };
+  }
+  if (wall === 1) {
+    // slide x: S-1 -> 0
+    var fy = info.val;
+    for (var fx = S - 1; fx >= 0; fx--) {
+      if (grid[fy][fx] !== null) return fx < S - 1 ? { fx: fx + 1, fy: fy } : null;
+    }
+    return { fx: 0, fy: fy };
+  }
+  if (wall === 2) {
+    // slide y: S-1 -> 0
+    var fx = info.val;
+    for (var fy = S - 1; fy >= 0; fy--) {
+      if (grid[fy][fx] !== null) return fy < S - 1 ? { fx: fx, fy: fy + 1 } : null;
+    }
+    return { fx: fx, fy: 0 };
+  }
+  if (wall === 3) {
+    // slide x: 0 -> S-1
+    var fy = info.val;
+    for (var fx = 0; fx < S; fx++) {
+      if (grid[fy][fx] !== null) return fx > 0 ? { fx: fx - 1, fy: fy } : null;
+    }
+    return { fx: S - 1, fy: fy };
+  }
+}
+
+// ======================== PIECE LOGIC ========================
+function spawnPiece() {
+  var avail = [];
+  for (var w = 0; w < 4; w++) {
+    if (wallFreeze[w] <= 0) avail.push(w);
+  }
+  if (avail.length === 0) { gameOver = true; return null; }
+
+  var wall = avail[Math.floor(Math.random() * avail.length)];
+  var tmpl = SHAPES[Math.floor(Math.random() * SHAPES.length)];
+
+  // Compute bounding box width
+  var maxC = 0;
+  for (var i = 0; i < tmpl.cells.length; i++) maxC = Math.max(maxC, tmpl.cells[i][0]);
+  var w2 = maxC + 1;
+  var offC = Math.floor((CFG.floorSize - w2) / 2);
+
+  var cells = [];
+  var shape = [];
+  for (var i = 0; i < tmpl.cells.length; i++) {
+    var cc = tmpl.cells[i][0] + offC;
+    var rr = tmpl.cells[i][1];
+    cells.push({ c: cc, r: rr });
+    shape.push([tmpl.cells[i][0], tmpl.cells[i][1]]);
+  }
+
+  // Check collision at spawn
+  for (var i = 0; i < cells.length; i++) {
+    if (cells[i].c < 0 || cells[i].c >= CFG.floorSize) { gameOver = true; return null; }
+    if (cells[i].r < 0 || cells[i].r >= CFG.wallHeight) { gameOver = true; return null; }
+    if (wallGrid[wall][cells[i].r][cells[i].c] !== null) { gameOver = true; return null; }
+  }
+
+  return { wall: wall, cells: cells, color: tmpl.color, shape: shape };
+}
+
+function rotateCW(p) {
+  // Rotate shape 90 CW around its center
+  var sh = p.shape;
+  var maxR = 0;
+  for (var i = 0; i < sh.length; i++) maxR = Math.max(maxR, sh[i][1]);
+
+  var rot = [];
+  for (var i = 0; i < sh.length; i++) {
+    rot.push([maxR - sh[i][1], sh[i][0]]);
+  }
+
+  // Normalize
+  var minC = Infinity, minR = Infinity;
+  for (var i = 0; i < rot.length; i++) {
+    minC = Math.min(minC, rot[i][0]);
+    minR = Math.min(minR, rot[i][1]);
+  }
+  for (var i = 0; i < rot.length; i++) {
+    rot[i][0] -= minC;
+    rot[i][1] -= minR;
+  }
+
+  // Position: keep piece centered at same location
+  var oldMinC = Infinity, oldMaxC = -Infinity, oldMinR = Infinity;
+  for (var i = 0; i < p.cells.length; i++) {
+    oldMinC = Math.min(oldMinC, p.cells[i].c);
+    oldMaxC = Math.max(oldMaxC, p.cells[i].c);
+    oldMinR = Math.min(oldMinR, p.cells[i].r);
+  }
+  var maxC2 = 0;
+  for (var i = 0; i < rot.length; i++) maxC2 = Math.max(maxC2, rot[i][0]);
+  var oldCenter = Math.floor((oldMinC + oldMaxC) / 2);
+  var offC = oldCenter - Math.floor((maxC2 + 1) / 2);
+
+  var newCells = [];
+  for (var i = 0; i < rot.length; i++) {
+    newCells.push({ c: rot[i][0] + offC, r: rot[i][1] + oldMinR });
+  }
+
+  // Validate
+  for (var i = 0; i < newCells.length; i++) {
+    var nc = newCells[i];
+    if (nc.c < 0 || nc.c >= CFG.floorSize) return;
+    if (nc.r < 0 || nc.r >= CFG.wallHeight) return;
+    if (wallGrid[p.wall][nc.r][nc.c] !== null) return;
+  }
+  p.cells = newCells;
+  p.shape = rot;
+}
+
+function moveH(p, dc) {
+  var newCells = [];
+  for (var i = 0; i < p.cells.length; i++) {
+    newCells.push({ c: p.cells[i].c + dc, r: p.cells[i].r });
+  }
+
+  // Check bounds - can we wrap to adjacent wall?
+  var minC = Infinity, maxC = -Infinity;
+  for (var i = 0; i < newCells.length; i++) {
+    minC = Math.min(minC, newCells[i].c);
+    maxC = Math.max(maxC, newCells[i].c);
+  }
+
+  if (minC >= 0 && maxC < CFG.floorSize) {
+    // Normal move on same wall
+    for (var i = 0; i < newCells.length; i++) {
+      if (wallGrid[p.wall][newCells[i].r][newCells[i].c] !== null) return;
+    }
+    p.cells = newCells;
+    return;
+  }
+
+  // Try wrapping to adjacent wall
+  var adjWall = dc < 0 ? (p.wall + 3) % 4 : (p.wall + 1) % 4;
+  if (wallFreeze[adjWall] > 0) return;
+
+  // Only allow if ALL cells move to the adjacent wall
+  var allOut = true;
+  for (var i = 0; i < newCells.length; i++) {
+    if (newCells[i].c >= 0 && newCells[i].c < CFG.floorSize) { allOut = false; break; }
+  }
+  if (!allOut) return; // Don't allow split across walls
+
+  var mapped = [];
+  for (var i = 0; i < newCells.length; i++) {
+    var mc = newCells[i].c;
+    if (mc < 0) mc = CFG.floorSize + mc;
+    else if (mc >= CFG.floorSize) mc = mc - CFG.floorSize;
+    mapped.push({ c: mc, r: newCells[i].r });
+  }
+
+  // Validate on adj wall
+  for (var i = 0; i < mapped.length; i++) {
+    if (mapped[i].c < 0 || mapped[i].c >= CFG.floorSize) return;
+    if (wallGrid[adjWall][mapped[i].r][mapped[i].c] !== null) return;
+  }
+  p.wall = adjWall;
+  p.cells = mapped;
+}
+
+function dropOne(p) {
+  // Try to move piece down one row. Returns true if it landed.
+  var newCells = [];
+  for (var i = 0; i < p.cells.length; i++) {
+    newCells.push({ c: p.cells[i].c, r: p.cells[i].r + 1 });
+  }
+
+  // Check: does any cell go past the wall bottom?
+  var pastWall = false;
+  for (var i = 0; i < newCells.length; i++) {
+    if (newCells[i].r >= CFG.wallHeight) { pastWall = true; break; }
+  }
+  if (pastWall) {
+    landPiece(p);
+    return true;
+  }
+
+  // Check collision with wall tiles
+  for (var i = 0; i < newCells.length; i++) {
+    if (wallGrid[p.wall][newCells[i].r][newCells[i].c] !== null) {
+      landPiece(p);
+      return true;
+    }
+  }
+
+  p.cells = newCells;
+  return false;
+}
+
+// ======================== LANDING ========================
+function landPiece(p) {
+  // Sort cells by descending row (bottom cells land first to properly stack)
+  var sorted = p.cells.slice().sort(function(a, b) { return b.r - a.r; });
+  var anyOnWall = false;
+
+  for (var i = 0; i < sorted.length; i++) {
+    var cell = sorted[i];
+
+    // Try to place on floor
+    var pos = slidePos(p.wall, cell.c);
+    if (pos !== null) {
+      grid[pos.fy][pos.fx] = p.color;
+    } else {
+      // Can't fit on floor - stays on wall
+      if (cell.r >= 0 && cell.r < CFG.wallHeight) {
+        wallGrid[p.wall][cell.r][cell.c] = p.color;
+      }
+      anyOnWall = true;
+    }
+  }
+
+  if (anyOnWall) {
+    wallFreeze[p.wall] = CFG.freezeTurns;
+  }
+
+  // Clear complete lines
+  clearLines();
+
+  // Tick down freeze counters for other walls
+  for (var w = 0; w < 4; w++) {
+    if (w !== p.wall && wallFreeze[w] > 0) {
+      wallFreeze[w]--;
+      if (wallFreeze[w] <= 0) {
+        dropFrozenWall(w);
+      }
+    }
+  }
+}
+
+function dropFrozenWall(w) {
+  // When freeze expires, wall tiles slide onto floor
+  for (var r = CFG.wallHeight - 1; r >= 0; r--) {
+    for (var c = 0; c < CFG.floorSize; c++) {
+      if (wallGrid[w][r][c] !== null) {
+        var color = wallGrid[w][r][c];
+        wallGrid[w][r][c] = null;
+        var pos = slidePos(w, c);
+        if (pos !== null) {
+          grid[pos.fy][pos.fx] = color;
+        }
+        // If can't fit, tile is just lost
+      }
+    }
+  }
+  clearLines();
+}
+
+// ======================== LINE CLEARING ========================
+function clearLines() {
+  var S = CFG.floorSize;
+  var cleared = 0;
+
+  // Keep clearing until no more lines (chain reaction possible after compactification)
+  var found = true;
+  while (found) {
+    found = false;
+
+    // Check rows
+    for (var y = 0; y < S; y++) {
+      var full = true;
+      for (var x = 0; x < S; x++) {
+        if (grid[y][x] === null) { full = false; break; }
+      }
+      if (full) {
+        found = true;
+        cleared++;
+        for (var x = 0; x < S; x++) grid[y][x] = null;
+        compactifyRow(y);
+      }
+    }
+
+    // Check columns
+    for (var x = 0; x < S; x++) {
+      var full = true;
+      for (var y = 0; y < S; y++) {
+        if (grid[y][x] === null) { full = false; break; }
+      }
+      if (full) {
+        found = true;
+        cleared++;
+        for (var y = 0; y < S; y++) grid[y][x] = null;
+        compactifyCol(x);
+      }
+    }
+  }
+
+  if (cleared > 0) {
+    var pts = [0, 40, 100, 300, 1200];
+    score += (pts[Math.min(cleared, 4)] || cleared * 300) * level;
+    lines += cleared;
+    level = Math.floor(lines / 10) + 1;
+    updateHUD();
+  }
+}
+
+function compactifyRow(cy) {
+  // Welltris compactification: tiles on each side shift toward the cleared row.
+  // Top half (y < cy): each tile slides down as far as possible toward cy.
+  // Bottom half (y > cy): each tile slides up as far as possible toward cy.
+  var S = CFG.floorSize;
+
+  // Upper half: process from just above cy upward
+  for (var y = cy - 1; y >= 0; y--) {
+    for (var x = 0; x < S; x++) {
+      if (grid[y][x] !== null) {
+        // Slide down
+        var dest = y;
+        while (dest + 1 < S && grid[dest + 1][x] === null) dest++;
+        if (dest !== y) {
+          grid[dest][x] = grid[y][x];
+          grid[y][x] = null;
+        }
+      }
+    }
+  }
+
+  // Lower half: process from just below cy downward
+  for (var y = cy + 1; y < S; y++) {
+    for (var x = 0; x < S; x++) {
+      if (grid[y][x] !== null) {
+        var dest = y;
+        while (dest - 1 >= 0 && grid[dest - 1][x] === null) dest--;
+        if (dest !== y) {
+          grid[dest][x] = grid[y][x];
+          grid[y][x] = null;
+        }
+      }
+    }
+  }
+}
+
+function compactifyCol(cx) {
+  var S = CFG.floorSize;
+
+  // Left half: slide right
+  for (var x = cx - 1; x >= 0; x--) {
+    for (var y = 0; y < S; y++) {
+      if (grid[y][x] !== null) {
+        var dest = x;
+        while (dest + 1 < S && grid[y][dest + 1] === null) dest++;
+        if (dest !== x) {
+          grid[y][dest] = grid[y][x];
+          grid[y][x] = null;
+        }
+      }
+    }
+  }
+
+  // Right half: slide left
+  for (var x = cx + 1; x < S; x++) {
+    for (var y = 0; y < S; y++) {
+      if (grid[y][x] !== null) {
+        var dest = x;
+        while (dest - 1 >= 0 && grid[y][dest - 1] === null) dest--;
+        if (dest !== x) {
+          grid[y][dest] = grid[y][x];
+          grid[y][x] = null;
+        }
+      }
+    }
+  }
+}
+
+// ======================== INIT ========================
+function initGame() {
+  var S = CFG.floorSize;
+  var WH = CFG.wallHeight;
+
+  grid = [];
+  for (var y = 0; y < S; y++) grid[y] = new Array(S).fill(null);
+
+  wallGrid = [];
+  wallFreeze = [0, 0, 0, 0];
+  for (var w = 0; w < 4; w++) {
+    wallGrid[w] = [];
+    for (var r = 0; r < WH; r++) wallGrid[w][r] = new Array(S).fill(null);
+  }
+
+  score = 0; lines = 0; level = 1;
+  gameOver = false; paused = false;
+  dropTimer = 0;
+  lastTime = performance.now();
+  piece = spawnPiece();
+  updateHUD();
+  document.getElementById("gameover-overlay").classList.remove("open");
+}
+
+function updateHUD() {
+  document.getElementById("score").textContent = score;
+  document.getElementById("level").textContent = level;
+  document.getElementById("lines").textContent = lines;
+}
+
+// ======================== RENDERING ========================
+function render() {
+  var S = CFG.floorSize;
+  var WH = CFG.wallHeight;
+  var cell = Math.floor(460 / (S + WH * 2));
+  var wallPx = WH * cell;
+  var floorPx = S * cell;
+  var total = wallPx * 2 + floorPx;
+
+  canvas.width = total;
+  canvas.height = total;
+
+  ctx.fillStyle = "#0a0a1a";
+  ctx.fillRect(0, 0, total, total);
+
+  var ox = wallPx;  // floor origin x
+  var oy = wallPx;  // floor origin y
+
+  // ---- Corners (3D perspective) ----
+  ctx.fillStyle = "#0e0e20";
+  ctx.fillRect(0, 0, wallPx, wallPx);
+  ctx.fillRect(ox + floorPx, 0, wallPx, wallPx);
+  ctx.fillRect(0, oy + floorPx, wallPx, wallPx);
+  ctx.fillRect(ox + floorPx, oy + floorPx, wallPx, wallPx);
+
+  // Diagonal lines for depth
+  ctx.strokeStyle = "#222244";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, 0); ctx.lineTo(ox, oy);
+  ctx.moveTo(total, 0); ctx.lineTo(ox + floorPx, oy);
+  ctx.moveTo(0, total); ctx.lineTo(ox, oy + floorPx);
+  ctx.moveTo(total, total); ctx.lineTo(ox + floorPx, oy + floorPx);
+  ctx.stroke();
+
+  // ---- Wall backgrounds ----
+  for (var w = 0; w < 4; w++) {
+    var frozen = wallFreeze[w] > 0;
+    var bg = frozen ? "#180818" : "#0d0d22";
+    ctx.fillStyle = bg;
+    var rect = wallRect(w, ox, oy, wallPx, floorPx);
+    ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+
+    // Freeze overlay
+    if (frozen) {
+      ctx.save();
+      ctx.globalAlpha = 0.12;
+      ctx.fillStyle = "#ff2222";
+      ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+      ctx.restore();
+      // Counter
+      ctx.save();
+      ctx.fillStyle = "#f55";
+      ctx.font = "bold " + Math.max(14, cell) + "px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(wallFreeze[w], rect.x + rect.w / 2, rect.y + rect.h / 2);
+      ctx.restore();
+    }
+
+    // Wall grid lines
+    drawWallGrid(w, cell, ox, oy, wallPx, floorPx, S, WH);
+
+    // Wall tiles
+    for (var r = 0; r < WH; r++) {
+      for (var c = 0; c < S; c++) {
+        if (wallGrid[w][r][c] !== null) {
+          var pos = wallCellPos(w, r, c, cell, ox, oy, floorPx, WH);
+          drawTile(pos.x, pos.y, cell, wallGrid[w][r][c], false);
+        }
+      }
+    }
+  }
+
+  // ---- Floor background ----
+  ctx.fillStyle = "#13132a";
+  ctx.fillRect(ox, oy, floorPx, floorPx);
+
+  // Floor grid
+  ctx.strokeStyle = "#222244";
+  ctx.lineWidth = 0.5;
+  for (var i = 0; i <= S; i++) {
+    ctx.beginPath();
+    ctx.moveTo(ox + i * cell, oy);
+    ctx.lineTo(ox + i * cell, oy + floorPx);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(ox, oy + i * cell);
+    ctx.lineTo(ox + floorPx, oy + i * cell);
+    ctx.stroke();
+  }
+
+  // Floor tiles
+  for (var y = 0; y < S; y++) {
+    for (var x = 0; x < S; x++) {
+      if (grid[y][x] !== null) {
+        drawTile(ox + x * cell, oy + y * cell, cell, grid[y][x], false);
+      }
+    }
+  }
+
+  // ---- Active piece ----
+  if (piece && !gameOver) {
+    for (var i = 0; i < piece.cells.length; i++) {
+      var pc = piece.cells[i];
+      var pos = wallCellPos(piece.wall, pc.r, pc.c, cell, ox, oy, floorPx, WH);
+      drawTile(pos.x, pos.y, cell, piece.color, true);
+    }
+  }
+
+  // Floor border
+  ctx.strokeStyle = "#4a4a8a";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(ox, oy, floorPx, floorPx);
+}
+
+function wallRect(w, ox, oy, wallPx, floorPx) {
+  switch (w) {
+    case 0: return { x: ox, y: 0, w: floorPx, h: wallPx };
+    case 1: return { x: ox + floorPx, y: oy, w: wallPx, h: floorPx };
+    case 2: return { x: ox, y: oy + floorPx, w: floorPx, h: wallPx };
+    case 3: return { x: 0, y: oy, w: wallPx, h: floorPx };
+  }
+}
+
+function wallCellPos(w, r, c, cell, ox, oy, floorPx, WH) {
+  // Convert wall row/col to canvas pixel position.
+  // row 0 = spawn (far from floor), row WH-1 = near floor edge.
+  switch (w) {
+    case 0: return { x: ox + c * cell, y: r * cell };
+    case 1: return { x: ox + floorPx + (WH - 1 - r) * cell, y: oy + c * cell };
+    case 2: return { x: ox + (CFG.floorSize - 1 - c) * cell, y: oy + floorPx + (WH - 1 - r) * cell };
+    case 3: return { x: r * cell, y: oy + (CFG.floorSize - 1 - c) * cell };
+  }
+}
+
+function drawWallGrid(w, cell, ox, oy, wallPx, floorPx, S, WH) {
+  ctx.strokeStyle = "#1a1a38";
+  ctx.lineWidth = 0.3;
+  var rect = wallRect(w, ox, oy, wallPx, floorPx);
+  if (w === 0 || w === 2) {
+    for (var i = 0; i <= S; i++) {
+      ctx.beginPath();
+      ctx.moveTo(rect.x + i * cell, rect.y);
+      ctx.lineTo(rect.x + i * cell, rect.y + rect.h);
+      ctx.stroke();
+    }
+    for (var j = 0; j <= WH; j++) {
+      ctx.beginPath();
+      ctx.moveTo(rect.x, rect.y + j * cell);
+      ctx.lineTo(rect.x + rect.w, rect.y + j * cell);
+      ctx.stroke();
+    }
+  } else {
+    for (var i = 0; i <= WH; i++) {
+      ctx.beginPath();
+      ctx.moveTo(rect.x + i * cell, rect.y);
+      ctx.lineTo(rect.x + i * cell, rect.y + rect.h);
+      ctx.stroke();
+    }
+    for (var j = 0; j <= S; j++) {
+      ctx.beginPath();
+      ctx.moveTo(rect.x, rect.y + j * cell);
+      ctx.lineTo(rect.x + rect.w, rect.y + j * cell);
+      ctx.stroke();
+    }
+  }
+}
+
+function drawTile(x, y, size, color, active) {
+  var s = size;
+  ctx.fillStyle = color;
+  ctx.fillRect(x + 1, y + 1, s - 2, s - 2);
+  // Highlight top-left
+  ctx.fillStyle = "rgba(255,255,255,0.22)";
+  ctx.fillRect(x + 1, y + 1, s - 2, 2);
+  ctx.fillRect(x + 1, y + 1, 2, s - 2);
+  // Shadow bottom-right
+  ctx.fillStyle = "rgba(0,0,0,0.35)";
+  ctx.fillRect(x + 1, y + s - 3, s - 2, 2);
+  ctx.fillRect(x + s - 3, y + 1, 2, s - 2);
+  if (active) {
+    ctx.strokeStyle = "rgba(255,255,255,0.7)";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x + 0.5, y + 0.5, s - 1, s - 1);
+  }
+}
+
+// ======================== GAME LOOP ========================
+function gameLoop(now) {
+  if (gameOver) {
+    render();
+    document.getElementById("final-score").textContent = score;
+    document.getElementById("gameover-overlay").classList.add("open");
+    return;
+  }
+
+  var dt = now - lastTime;
+  lastTime = now;
+
+  // Speed: base decreases with level, accelerates as piece descends
+  if (piece) {
+    var maxR = 0;
+    for (var i = 0; i < piece.cells.length; i++) maxR = Math.max(maxR, piece.cells[i].r);
+    var progress = maxR / CFG.wallHeight;
+    var lvlSpeed = Math.max(150, 800 - (level - 1) * 50);
+    var accel = 1.0 - progress * 0.65;
+    var interval = lvlSpeed * Math.max(0.2, accel);
+
+    dropTimer += dt;
+    if (dropTimer >= interval) {
+      dropTimer -= interval;
+      var landed = dropOne(piece);
+      if (landed) {
+        piece = spawnPiece();
+        dropTimer = 0;
+        if (gameOver) {
+          render();
+          document.getElementById("final-score").textContent = score;
+          document.getElementById("gameover-overlay").classList.add("open");
+          return;
+        }
+      }
+    }
+  }
+
+  render();
+  animFrameId = requestAnimationFrame(gameLoop);
+}
+
+// ======================== INPUT ========================
+function doLeft()   { if (piece && !gameOver) moveH(piece, -1); }
+function doRight()  { if (piece && !gameOver) moveH(piece, 1); }
+function doRotate() { if (piece && !gameOver) rotateCW(piece); }
+function doDrop() {
+  if (!piece || gameOver) return;
+  for (var i = 0; i < CFG.wallHeight + 2; i++) {
+    if (dropOne(piece)) {
+      piece = spawnPiece();
+      dropTimer = 0;
+      return;
+    }
+  }
+}
+
+// Touch buttons
+["btn-left","btn-right","btn-rotate","btn-drop"].forEach(function(id) {
+  var fn = id === "btn-left" ? doLeft : id === "btn-right" ? doRight :
+           id === "btn-rotate" ? doRotate : doDrop;
+  var el = document.getElementById(id);
+  el.addEventListener("touchstart", function(e) { e.preventDefault(); fn(); }, { passive: false });
+  el.addEventListener("mousedown", function(e) { e.preventDefault(); fn(); });
+});
+
+// Keyboard
+document.addEventListener("keydown", function(e) {
+  if (gameOver) return;
+  switch (e.key) {
+    case "ArrowLeft": case "a": doLeft(); e.preventDefault(); break;
+    case "ArrowRight": case "d": doRight(); e.preventDefault(); break;
+    case "ArrowUp": case "w": doRotate(); e.preventDefault(); break;
+    case "ArrowDown": case "s": case " ": doDrop(); e.preventDefault(); break;
+  }
+});
+
+// ======================== SETTINGS ========================
+document.getElementById("settings-btn").addEventListener("click", function() {
+  document.getElementById("settings-overlay").classList.add("open");
+  document.getElementById("set-floor").value = CFG.floorSize;
+  document.getElementById("val-floor").textContent = CFG.floorSize;
+  document.getElementById("set-wall").value = CFG.wallHeight;
+  document.getElementById("val-wall").textContent = CFG.wallHeight;
+});
+document.getElementById("set-floor").addEventListener("input", function(e) {
+  document.getElementById("val-floor").textContent = e.target.value;
+});
+document.getElementById("set-wall").addEventListener("input", function(e) {
+  document.getElementById("val-wall").textContent = e.target.value;
+});
+document.getElementById("apply-settings").addEventListener("click", function() {
+  CFG.floorSize = parseInt(document.getElementById("set-floor").value);
+  CFG.wallHeight = parseInt(document.getElementById("set-wall").value);
+  document.getElementById("settings-overlay").classList.remove("open");
+  if (animFrameId) cancelAnimationFrame(animFrameId);
+  initGame();
+  animFrameId = requestAnimationFrame(gameLoop);
+});
+document.getElementById("cancel-settings").addEventListener("click", function() {
+  document.getElementById("settings-overlay").classList.remove("open");
+});
+document.getElementById("restart-btn").addEventListener("click", function() {
+  if (animFrameId) cancelAnimationFrame(animFrameId);
+  initGame();
+  animFrameId = requestAnimationFrame(gameLoop);
+});
+
+// ======================== START ========================
+initGame();
+animFrameId = requestAnimationFrame(gameLoop);
+
+})();
+</script>
+</body>
+</html>
